@@ -145,7 +145,7 @@ class BlenderBridge:
     def send_stop(self) -> bool:
         return self.send_command(BlenderCommand("animation_stop"))
 
-    def send_frame(self(self, frame: int) -> bool:
+    def send_frame(self, frame: int) -> bool:
         return self.send_command(BlenderCommand("frame", str(int(frame))))
 
     # ------------------------------------------------------------------ #

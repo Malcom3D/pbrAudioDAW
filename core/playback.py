@@ -107,14 +107,9 @@ class PlaybackEngine:
     # ------------------------------------------------------------------ #
     # Prepare / play
     # ------------------------------------------------------------------ #
-    def prepare(self, spec: Tuple[str, str, int, str, Optional[str]],
-                unprocessed:: bool = False) -> int:
+    def prepare(self, spec: Tuple[str, str, int, str, Optional[str]], unprocessed: bool = False) -> int:
         col, eng, oidx, track, sig = spec
-        data = self.storage.read(
-            collection=col, engine=eng, obj_idx=oidx,
-            track_name=track, signal_name=sig,
-            unprocessed=unprocessed,
-        )
+        data = self.storage.read(collection=col, engine=eng, obj_idx=oidx, track_name=track, signal_name=sig, unprocessed=unprocessed)
         if data is None:
             raise ValueError(f"no audio for {spec!r}")
         data = np.ascontiguousarray(data, dtype=np.float32)
