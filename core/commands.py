@@ -31,6 +31,8 @@ from typing import Callable, Dict, List, Optional
 
 from .browser_state import BrowserState
 from .playback import PlaybackEngine
+from .blender_bridge import BlenderBridge, BridgeStatus
+from ..net.socket_server import SocketServer, SocketServerStatus
 
 @dataclass
 class CommandContext:
@@ -38,6 +40,8 @@ class CommandContext:
     playback: "PlaybackEngine"
     registry: "CommandRegistry"
     out: Optional[object] = None  # defaults to sys.stdout
+    server: Optional[object] = None
+    bridge: Optional[object] = None
 
     def __post_init__(self):
         if self.out is None:
@@ -96,11 +100,9 @@ class CommandRegistry:
 def _cmd_pwd(ctx: CommandContext, args: List[str]) -> None:
     ctx.echo(ctx.browser.pwd())
 
-
 def _cmd_cd(ctx: CommandContext, args: List[str]) -> None:
     target = args[0] if args else None
     ctx.browser.cd(target)
-
 
 def _cmd_ls(ctx: CommandContext, args: List[str]) -> None:
     """`ls [-l] [path]`"""
@@ -124,7 +126,6 @@ def _cmd_ls(ctx: CommandContext, args: List[str]) -> None:
             suffix = "/" if e.kind in ("collection", "engine", "object", "track") else ""
             ctx.echo(f"{e.name}{suffix}")
 
-
 def _cmd_play(ctx: CommandContext, args: List[str]) -> None:
     """`play <path>`"""
     if not args:
@@ -134,19 +135,84 @@ def _cmd_play(ctx: CommandContext, args: List[str]) -> None:
     ctx.echo(f"playing {args[0]} ({n} samples)")
     ctx.playback.play_prepared()
 
-
 def _cmd_stop(ctx: CommandContext, args: List[str]) -> None:
     ctx.playback.stop()
 
+def _cmd_select_eng(ctx: CommandContext, args: List[str]) -> None:
+    """`select-eng <name>` — set the cwd to a pbrAudio engine."""
+    if not args:
+        raise ValueError("usage: select-eng <name>")
+    name = args[0]
+    # If there's a bridge and Blender is connected, prefer resolving the
+    # selection through the object lookup — that keeps Blender's current
+    # selection in sync with the DAW when possible.
+    path = ctx.browser.select_engine(name)
+    ctx.echo("cwd: " + "/" + "/".join(path))
 
-def _cmd_help(ctx: CommandContext, args: List[str]) -> None:
+def _cmd_server(ctx: CommandContext, args: List[str]) -> None:
+    """`server start|stop|status [host] [port]`"""
+    if not args:
+        _cmd_server_status(ctx, [])
+        return
+    sub = args[0]
+    return {
+        "start":  _cmd_server_start,
+        "stop":   _cmd_server_stop,
+        "status": _cmd_server_status,
+    }.get(sub, lambda c, a: c.echo(f"unknown subcommand: {sub}"))(ctx, args[1:])
+
+def _cmd_server_start(ctx: CommandContext, args: List[str]) -> None:
+    """`server start [host] [port]` — start the Blender bridge TCP server."""
+    host = args[0] if len(args) >= 1 else "localhost"
+    port = int(args[1]) if len(args) >= 2 else 55555
+
+    server = getattr(ctx, "server", None)
+    if server is None:
+        raise RuntimeError("no socket socket server bound to this session")
+
+    ok, msg = server.start(host, port)
+    ctx.echo(msg)
+
+def _cmd_server_stop(ctx: CommandContext, args: List[str]) -> None:
+    """`server stop` — stop the Blender bridge TCP server."""
+    server = getattr(ctx, "server", None)
+    if server is None:
+        raise RuntimeError("no socket server bound to this session")
+    server.stop()
+    ctx.echo("socket server stopped")
+
+def _cmd_server_status(ctx: CommandContext, args: List[str]) -> None:
+    """`server status` — show the Blender bridge state."""
+    server = getattr(ctx, "server", None)
+    if server is None:
+        ctx.echo("no socket server bound")
+        return
+    ctx.echo(f"status : {server.get_status().value}")
+    addr = server.get_address()
+    if addr:
+        ctx.echo(f"listen : {addr}")
+    client = server.get_client_address()
+    if client:
+        ctx.echo(f"client : {client}")
+    err = server.get_last_error()
+    if err:
+        ctx.echo(f"error  : {err}")
+
+def _cmd_blender_status(ctx: CommandContext, args: List[str]) -> None:
+    """`blender` — show whether Blender is currently connected."""
+    bridge = getattr(ctx, "bridge", None)
+    if bridge is None:
+        ctx.echo("blender: no bridge bound")
+        return
+    ctx.echo(f"blender: {bridge.get_status().value}")
+
+def _cmd_help(ctx: CommandContext, args: List[str]) -> None: 
     if args:
         h = ctx.registry.help_text(args[0])
         ctx.echo(h or f"no help for {args[0]!r}")
         return
     for name in ctx.registry.names():
         ctx.echo(f"{name:<10} {ctx.registry.help_text(name)}")
-
 
 def build_default_registry() -> CommandRegistry:
     reg = CommandRegistry()
@@ -155,5 +221,6 @@ def build_default_registry() -> CommandRegistry:
     reg.register("cd", "cd [path]  — change directory ('..', '-', '/' supported)", _cmd_cd)
     reg.register("play", "play <path>  — stream a signal from pbrAudioStorage", _cmd_play)
     reg.register("stop", "stop the current playback", _cmd_stop)
+    reg.register("server", "server start|stop|status [host] [port]", _cmd_server)
     reg.register("help", "help [command]", _cmd_help)
     return reg

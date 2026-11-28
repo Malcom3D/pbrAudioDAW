@@ -36,6 +36,8 @@ __description__ = "TUI/GUI DAW for pbrAudioStorage"
 from .core.browser_state import BrowserState, BrowserEntry
 from .core.playback import PlaybackEngine
 from .core.commands import CommandContext, CommandRegistry, build_default_registry
+from .core.blender_bridge import BlenderBridge, BridgeStatus
+from .net.socket_server import SocketServer, SocketServerStatus
 from .tui.repl import Repl
 
 __all__ = [
@@ -44,6 +46,10 @@ __all__ = [
     "PlaybackEngine",
     "CommandContext",
     "CommandRegistry",
+    "SocketServer",
+    "SocketServerStatus",
+    "BlenderBridge",
+    "BridgeStatus",
     "build_default_registry",
     "Repl",
 ]

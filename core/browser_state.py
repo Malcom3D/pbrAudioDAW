@@ -35,7 +35,7 @@ children of every node via ``get_meta``.
 
 import os
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pbrAudioStorage import StorageEngine
 from pbrAudioStorage.lib.audio_data_type import AudioDataType
@@ -247,3 +247,57 @@ class BrowserState:
             raise ValueError(f"Path {arg!r} must reach at least a track")
 
         return collection, engine, obj_idx, track_name, signal_name
+
+    # ------------------------------------------------------------------ #
+    # New: engine / blender-driven selection
+    # ------------------------------------------------------------------ #
+    def select_engine(self, name: str) -> List[str]:
+        """
+        Jump to ``/<current_collection>/<engine>`` and return the new path.
+
+        If ``name`` looks like a full path (contains ``/``), it is
+        resolved like ``cd``. If it's a bare name, the engine is looked
+        up under the *current collection* (or under ``/`` when the cwd is
+        shallower than a collection).
+        """
+        if "/" in name:
+            target = self._resolve_arg(name)
+            if target is None:
+                raise FileNotFoundError(f"Unknown path: {name!r}")
+        else:
+            collection: Optional[str] = None
+            if len(self._cwd) >= 1:
+                collection = self._cwd[0]
+            if collection is None:
+                # Root-level:
+                roots = {e.name for e in self._children([]) if e.kind == "collection"}
+                if name not in roots:
+                    raise FileNotFoundError(f"No collection named {name!r}")
+                target = [name]
+            else:
+                engines = {e.name for e in self._children([collection]) if e.kind == "engine"}
+                if name not in engines:
+                    raise FileNotFoundError(
+                        f"No engine {name!r} under collection {collection!r}"
+                    )
+                target = [collection, name]
+
+        self._history.append(self._cwd)
+        self._cwd = target
+        return target
+
+    def select_object_by_name(self, blender_name: str, lookup: Dict[str, Tuple[str, str, int]]) -> Optional[List[str]]:
+        """
+        Resolve a Blender object name to a pbrAudioStorage path and
+        change the cwd to it.
+
+        Returns the new path, or ``None`` if the name is not in ``lookup``.
+        """
+        entry = lookup.get(blender_name)
+        if entry is None:
+            return None
+        collection, engine, obj_idx = entry
+        path = [str(collection), str(engine), str(obj_idx)]
+        self._history.append(self._cwd)
+        self._cwd = path
+        return path

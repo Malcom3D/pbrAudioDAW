@@ -37,6 +37,8 @@ class Repl:
     browser: BrowserState
     playback: PlaybackEngine
     registry: Optional[CommandRegistry] = None
+    server: Optional[object] = None
+    bridge: Optional[object] = None
 
     def __post_init__(self):
         if self.registry is None:
@@ -48,6 +50,8 @@ class Repl:
             playback=self.playback,
             registry=self.registry,
             out=sys.stdout,
+            server=self.server,
+            bridge=self.bridge,
         )
         banner = (
             "pbrAudioDAW TUI  —  type `help` for commands, `exit` to quit.\n"
