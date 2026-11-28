@@ -155,11 +155,12 @@ def _cmd_server(ctx: CommandContext, args: List[str]) -> None:
         _cmd_server_status(ctx, [])
         return
     sub = args[0]
-    return {
+    server_cmd = {
         "start":  _cmd_server_start,
         "stop":   _cmd_server_stop,
         "status": _cmd_server_status,
-    }.get(sub, lambda c, a: c.echo(f"unknown subcommand: {sub}"))(ctx, args[1:])
+    }
+    return server_cmd.get(sub, lambda c, a: c.echo(f"unknown subcommand: {sub}"))(ctx, args[1:])
 
 def _cmd_server_start(ctx: CommandContext, args: List[str]) -> None:
     """`server start [host] [port]` — start the Blender bridge TCP server."""

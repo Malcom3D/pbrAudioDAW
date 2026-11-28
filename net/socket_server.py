@@ -159,7 +159,7 @@ class SocketServer:
                 break
 
             with self._lock:
-                self._client_s_socket = client_socket
+                self._client_socket = client_socket
                 self._client_address = addr
 
             try:

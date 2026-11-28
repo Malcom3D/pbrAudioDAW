@@ -164,7 +164,7 @@ class PlaybackEngine:
 
     def stop(self) -> None:
         # Ensure Blender stops even if the audio stream was already down.
-        self._notifyify_blender_stop()
+        self._notify_blender_stop()
 
         with self._lock:
             stream = self._stream
