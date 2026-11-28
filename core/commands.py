@@ -223,5 +223,7 @@ def build_default_registry() -> CommandRegistry:
     reg.register("play", "play <path>  — stream a signal from pbrAudioStorage", _cmd_play)
     reg.register("stop", "stop the current playback", _cmd_stop)
     reg.register("server", "server start|stop|status [host] [port]", _cmd_server)
+    reg.register("select-eng", "select-eng <name>  — jump to a pbrAudio engine", _cmd_select_eng)
+    reg.register("blender", "blender  — show Blender link status", _cmd_blender_status)
     reg.register("help", "help [command]", _cmd_help)
     return reg
