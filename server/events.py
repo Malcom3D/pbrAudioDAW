@@ -145,7 +145,7 @@ class EventBus:
 
     def close(self) -> None:
         self._stop.set()
-               self._thread.join(timeout=2.0)
+        self._thread.join(timeout=2.0)
 
     def _alloc_id(self) -> int:
         with self._subs_lock:

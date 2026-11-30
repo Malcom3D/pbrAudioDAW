@@ -94,8 +94,7 @@ def _entry_to_dict(e: BrowserEntry) -> Dict[str, Any]:
 # StructuredCommands
 # ---------------------------------------------------------------------------
 class StructuredCommands:
-    def __init__(self, browser: BrowserState, playback: PlaybackEngine,
-                 storage: Any, bus: EventBus):
+    def __init__(self, browser: BrowserState, playback: PlaybackEngine, storage: Any, bus: EventBus):
         self.browser = browser
         self.playback = playback
         self.storage = storage
@@ -109,7 +108,7 @@ class StructuredCommands:
             "ls":              self._cmd_ls,
             "tree":            self._cmd_tree,
             "play":            self._cmd_play,
-            "stop":            self._cmd_st_stop,
+            "stop":            self._cmd_stop,
             "playback.start":  self._cmd_playback_start,
             "playback.stop":   self._cmd_playback_stop,
             "playback.status": self._cmd_playback_status,
@@ -230,7 +229,7 @@ class StructuredCommands:
         except ValueError as e:
             raise CommandError(ErrorCode.INVALID_PATH, str(e))
 
-               try:
+        try:
             n = self.playback.prepare(spec, unprocessed=unprocessed)
         except Exception as e:
             raise CommandError(ErrorCode.PLAYBACK, f"prepare failed: {e}")
@@ -239,8 +238,7 @@ class StructuredCommands:
         # don't hog the reader thread.
         import threading
         def _play_and_notify():
-            self.bus.publish(Event(EventName.PLAYBACK_STARTED,
-                                   {"path": arg, "samples": int(n)}))
+            self.bus.publish(Event(EventName.PLAYBACK_STARTED, {"path": arg, "samples": int(n)}))
             try:
                 self.playback.play_prepared(block=True)
             finally:
