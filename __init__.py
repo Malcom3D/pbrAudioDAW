@@ -35,8 +35,20 @@ __description__ = "TUI/GUI DAW for pbrAudioStorage"
 
 from .core.browser_state import BrowserState, BrowserEntry
 from .core.playback import PlaybackEngine
-from .core.commands import CommandContext, CommandRegistry, build_default_registry
+from .core.commands import CommandContext, CommandRegistry,  StructuredCommands, CommandError, build_default_registry
 from .tui.repl import Repl
+
+# new surface – socket server for external 3D platform integration
+from .server.protocol import (
+    PROTOCOL_VERSION,
+    ErrorCode,
+    EventName,
+    Request,
+    Response,
+    Event,
+)
+from .server.events import EventBus, Subscription
+from .server.server import Server, ServerConfig, ClientConnection
 
 __all__ = [
     "BrowserState",
@@ -44,7 +56,20 @@ __all__ = [
     "PlaybackEngine",
     "CommandContext",
     "CommandRegistry",
+    "StructuredCommands",
+    "CommandError",
     "build_default_registry",
     "Repl",
+    "PROTOCOL_VERSION",
+    "ErrorCode",
+    "Request",
+    "Response",
+    "Event",
+    "EventName",
+    "EventBus",
+    "Subscription",
+    "Server",
+    "ServerConfig",
+    "ClientConnection",
 ]
 

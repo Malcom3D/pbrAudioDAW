@@ -39,6 +39,10 @@ def main(argv=None) -> int:
     parser.add_argument("--urlpath", default=None, help="override storage urlpath (falls back to config)")
     parser.add_argument("--device", type=int, default=None, help="sounddevice output device index")
     parser.add_argument("--blocksize", type=int, default=1024, help="sounddevice stream blocksize")
+    parser.add_argument("--server", action="store_true", help="start the socket server")
+    parser.add_argument("--host", default="127.0.0.1", help="socket bind host for the 3D-platform bridge")
+    parser.add_argument("--port", type=int, default=8765, help="socket bind port for the 3D-platform bridge")
+
     args = parser.parse_args(argv)
 
     entity_manager = EntityManager(args.config)
@@ -48,7 +52,20 @@ def main(argv=None) -> int:
     browser = BrowserState(storage)
     playback = PlaybackEngine(storage=storage, device=args.device, blocksize=args.blocksize, sample_rate=config.system.sample_rate)
 
-    Repl(browser=browser, playback=playback).run()
+    server = None
+    if args.server:
+        bus = EventBus()
+        server = Server(config=ServerConfig(host=args.host, port=args.port), browser=browser, playback=playback, storage=storage, bus=bus)
+        host, port = server.start()
+        print(f"[pbrAudioDAW] server listening on {host}:{port}", flush=True)
+
+    try:
+        Repl(browser=browser, playback=playback, bus=(server.bus if server else None)).run()
+    finally:
+        playback.stop()
+        if server is not None:
+            server.stop()
+
     return 0
 
 if __name__ == "__main__":

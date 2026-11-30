@@ -21,6 +21,10 @@ TUI: line-oriented REPL (a.k.a. command shell).
 
 The TUI is state-thin: it only reads input, dispatches, and formats.
 All logic lives in BrowserState / PlaybackEngine / CommandRegistry.
+
+When a ``bus`` is provided, ``cd`` and ``select`` commands publish
+event(s) so that external 3D platforms observing the same bus stay in
+sync with keyboard-driven navigation.
 """
 
 import sys
@@ -30,18 +34,49 @@ from typing import Optional
 from ..core.browser_state import BrowserState
 from ..core.playback import PlaybackEngine
 from ..core.commands import CommandContext, CommandRegistry, build_default_registry
-
+from ..server.events import EventBus
+from ..server.protocol import Event, EventName
 
 @dataclass
 class Repl:
     browser: BrowserState
     playback: PlaybackEngine
     registry: Optional[CommandRegistry] = None
+    bus: Optional[EventBus] = None
 
     def __post_init__(self):
         if self.registry is None:
             self.registry = build_default_registry()
+            if self.bus is not None:
+                self._wire_events(self.registry)
 
+    # ------------------------------------------------------------------
+    def _wire_events(self, registry: CommandRegistry) -> None:
+        """
+        Re-register `cd` so that a successful directory change is
+        broadcast to the bus.
+        """
+        import shlex  # noqa: F401  (registry uses it internally)
+
+        original_cd = registry._cmds.get("cd")
+        bus = self.bus
+
+        def _cd(ctx: CommandContext, args):
+            before = tuple(ctx.browser.cwd)
+            if original_cd is not None:
+                original_cd(ctx, args)
+            after = tuple(ctx.browser.cwd)
+            if after != before:
+                bus.publish(
+                    Event(
+                        EventName.PATH_CHANGED,
+                        {"path": list(after), "pwd": ctx.browser.pwd(), "source": "daw"},
+                    )
+                )
+
+        registry.register("cd", "cd [path]  — change directory", _cd)
+
+    # ------------------------------------------------------------------
     def run(self) -> None:
         ctx = CommandContext(
             browser=self.browser,
@@ -49,9 +84,7 @@ class Repl:
             registry=self.registry,
             out=sys.stdout,
         )
-        banner = (
-            "pbrAudioDAW TUI  —  type `help` for commands, `exit` to quit.\n"
-        )
+        banner = ("pbrAudioDAW TUI  —  type `help` for commands, `exit` to quit.\n")
         self._print(banner)
 
         while True:
