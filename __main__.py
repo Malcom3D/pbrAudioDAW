@@ -30,6 +30,7 @@ from pbrAudioStorage import StorageEngine
 
 from .core.browser_state import BrowserState
 from .core.playback import PlaybackEngine
+from .core.server_controller import ServerController
 from .tui.repl import Repl
 
 def main(argv=None) -> int:
@@ -51,20 +52,28 @@ def main(argv=None) -> int:
 
     browser = BrowserState(storage)
     playback = PlaybackEngine(storage=storage, device=args.device, blocksize=args.blocksize, sample_rate=config.system.sample_rate)
+    controller = ServerController(browser=browser, playback=playback, storage=storage)
 
-    server = None
+#    server = None
+#    if args.server:
+#        bus = EventBus()
+#        server = Server(config=ServerConfig(host=args.host, port=args.port), browser=browser, playback=playback, storage=storage, bus=bus)
+#        host, port = server.start()
+#        print(f"[pbrAudioDAW] server listening on {host}:{port}", flush=True)
+
     if args.server:
-        bus = EventBus()
-        server = Server(config=ServerConfig(host=args.host, port=args.port), browser=browser, playback=playback, storage=storage, bus=bus)
-        host, port = server.start()
-        print(f"[pbrAudioDAW] server listening on {host}:{port}", flush=True)
+        try:
+            host, port = controller.start(f"{args.host}:{args.port}")
+            print(f"[pbrAudioDAW] server listening on {host}:{port}", flush=True)
+        except RuntimeError as e:
+            print(f"[pbrAudioDAW] could not start server: {e}", file=sys.stderr, flush=True)
+            return 2
 
     try:
-        Repl(browser=browser, playback=playback, bus=(server.bus if server else None)).run()
+        Repl(browser=browser, playback=playback, bus=controller.bus, server_controller=controller).run()
     finally:
         playback.stop()
-        if server is not None:
-            server.stop()
+        controller.close()
 
     return 0
 

@@ -31,6 +31,7 @@ from typing import Callable, Dict, List, Optional
 
 from .browser_state import BrowserState
 from .playback import PlaybackEngine
+from .server_controller import ServerController
 
 @dataclass
 class CommandContext:
@@ -38,6 +39,7 @@ class CommandContext:
     playback: "PlaybackEngine"
     registry: "CommandRegistry"
     out: Optional[object] = None  # defaults to sys.stdout
+    server_controller: Optional["ServerController"] = None
 
     def __post_init__(self):
         if self.out is None:
@@ -138,6 +140,48 @@ def _cmd_play(ctx: CommandContext, args: List[str]) -> None:
 def _cmd_stop(ctx: CommandContext, args: List[str]) -> None:
     ctx.playback.stop()
 
+def _cmd_server(ctx: CommandContext, args: List[str]) -> None:
+    """
+    `server <address:port> <start|status|stop>`
+
+    Manage the pbrAudioDAW socket server from the REPL.
+    """
+    controller: Optional[ServerController] = getattr(ctx, "server_controller", None)
+    if controller is None:
+        raise RuntimeError("server controller is not attached to this command context")
+
+    if len(args) < 2:
+        raise ValueError("usage: server <address:port> <start|status|stop>")
+
+    address, action = args[0], args[1].lower()
+
+    if action == "start":
+        try:
+            host, port = controller.start(address)
+        except RuntimeError as e:
+            ctx.echo(f"server: {e}")
+            return
+        except ValueError as e:
+            ctx.echo(f"server: invalid address {address!r}: {e}")
+            return
+        ctx.echo(f"server: listening on {host}:{port}")
+
+    elif action == "status":
+        st = controller.status()
+        if not st["running"]:
+            ctx.echo("server: not running")
+            return
+        ctx.echo(f"server: running on {st['host']}:{st['port']} (address={st['address']})")
+
+    elif action == "stop":
+        stopped = controller.stop()
+        if stopped:
+            ctx.echo("server: stopped")
+        else:
+            ctx.echo("server: not running")
+
+    else:
+        raise ValueError(f"unknown server action {action!r} (start|status|stop)")
 
 def _cmd_help(ctx: CommandContext, args: List[str]) -> None:
     if args:
@@ -155,5 +199,6 @@ def build_default_registry() -> CommandRegistry:
     reg.register("cd", "cd [path]  — change directory ('..', '-', '/' supported)", _cmd_cd)
     reg.register("play", "play <path>  — stream a signal from pbrAudioStorage", _cmd_play)
     reg.register("stop", "stop the current playback", _cmd_stop)
+    reg.register("server", "server <address:port> <start|status|stop>  — manage the socket server", _cmd_server)
     reg.register("help", "help [command]", _cmd_help)
     return reg

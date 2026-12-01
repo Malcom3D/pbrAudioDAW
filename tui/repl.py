@@ -34,6 +34,7 @@ from typing import Optional
 from ..core.browser_state import BrowserState
 from ..core.playback import PlaybackEngine
 from ..core.commands import CommandContext, CommandRegistry, build_default_registry
+from ..core.server_controller import ServerController
 from ..server.events import EventBus
 from ..server.protocol import Event, EventName
 
@@ -67,23 +68,13 @@ class Repl:
                 original_cd(ctx, args)
             after = tuple(ctx.browser.cwd)
             if after != before:
-                bus.publish(
-                    Event(
-                        EventName.PATH_CHANGED,
-                        {"path": list(after), "pwd": ctx.browser.pwd(), "source": "daw"},
-                    )
-                )
+                bus.publish(Event(EventName.PATH_CHANGED, {"path": list(after), "pwd": ctx.browser.pwd(), "source": "daw"}))
 
         registry.register("cd", "cd [path]  — change directory", _cd)
 
     # ------------------------------------------------------------------
     def run(self) -> None:
-        ctx = CommandContext(
-            browser=self.browser,
-            playback=self.playback,
-            registry=self.registry,
-            out=sys.stdout,
-        )
+        ctx = CommandContext(browser=self.browser, playback=self.playback, registry=self.registry, out=sys.stdout, server_controller=self.server_controller)
         banner = ("pbrAudioDAW TUI  —  type `help` for commands, `exit` to quit.\n")
         self._print(banner)
 
