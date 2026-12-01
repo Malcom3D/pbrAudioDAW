@@ -31,7 +31,11 @@ from typing import Callable, Dict, List, Optional
 
 from .browser_state import BrowserState
 from .playback import PlaybackEngine
-from .server_controller import ServerController
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .server_controller import ServerController
 
 @dataclass
 class CommandContext:

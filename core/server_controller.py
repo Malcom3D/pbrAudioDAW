@@ -45,7 +45,7 @@ def parse_address(address: str, default_host: str = "127.0.0.1") -> Tuple[str, i
         ":8765"            (host defaults to `default_host`)
         "8765"             (port only, host defaults to `default_host`)
     """
-    if not isinstance isinstance(address, str) or not address.strip():
+    if not isinstance(address, str) or not address.strip():
         raise ValueError("address must be a non-empty 'host:port' string")
 
     address = address.strip()

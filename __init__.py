@@ -29,7 +29,7 @@ Public API
 - ``__main__.run()``    : CLI entry point (also used by ``python -m pbrAudioDAW``)
 """
 
-__version__ = "0.0.2"
+__version__ = "0.0.3"
 __author__ = "Malcom3D"
 __description__ = "TUI/GUI DAW for pbrAudioStorage"
 
@@ -50,6 +50,7 @@ from .server.protocol import (
 from .server.commands import StructuredCommands, CommandError
 from .server.events import EventBus, Subscription
 from .server.server import Server, ServerConfig, ClientConnection
+from .core.server_controller import ServerController
 
 __all__ = [
     "BrowserState",
@@ -71,6 +72,7 @@ __all__ = [
     "Subscription",
     "Server",
     "ServerConfig",
+    "ServerController",
     "ClientConnection",
 ]
 

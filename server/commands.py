@@ -137,12 +137,7 @@ class StructuredCommands:
             raise CommandError(ErrorCode.BAD_REQUEST, "args.line must be a non-empty string")
 
         buf = io.StringIO()
-        ctx = CommandContext(
-            browser=self.browser,
-            playback=self.playback,
-            registry=self._text_registry,
-            out=buf,
-        )
+        ctx = CommandContext(browser=self.browser, playback=self.playback, registry=self._text_registry, out=buf, server_controller=self.server_controller)
         cont = self._text_registry.dispatch(ctx, line)
         return {"output": buf.getvalue(), "still_running": cont}
 

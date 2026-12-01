@@ -19,7 +19,7 @@
 """
 In-process smoke test:
 
-    python -m pbrAudioDAW.server._selftest
+    python3 -m pbrAudioDAW.server._selftest
 
 Spins up a Server on port 0 with stubbed browser/playback, then drives
 it through a client.
