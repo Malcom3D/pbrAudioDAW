@@ -44,6 +44,7 @@ class Repl:
     playback: PlaybackEngine
     registry: Optional[CommandRegistry] = None
     bus: Optional[EventBus] = None
+    server_controller: Optional[ServerController] = None
 
     def __post_init__(self):
         if self.registry is None:
