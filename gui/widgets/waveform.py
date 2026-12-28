@@ -23,8 +23,6 @@ Renders a large audio track by drawing a per-pixel min/max envelope.
 Zoom/pan only re-blits from the WaveformCache; no re-read of the file.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import Optional
 
@@ -43,8 +41,11 @@ class WaveformView:
     state: GUIState
     cache_key: tuple
     view_start: int = 0
-    view_end: int int = 0
+    view_end: int = 0
     _peak: float = 1.0
+    _series_max: Optional[str] = None
+    _series_min: Optional[str] = None
+    _x_axis: Optional[str] = None
 
     # ------------------------------------------------------------------
     def _cache(self) -> WaveformCache:
@@ -58,55 +59,62 @@ class WaveformView:
         self.redraw()
 
     # ------------------------------------------------------------------
+    def _ensure_series(self):
+        if self._series_max is not None:
+            return
+        with dpg.plot(no_title=True, no_menus=True, height=-1, width=-1, parent=self.dpg_id, tag=f"{self.dpg_id}_plot"):
+            dpg.add_plot_axis(dpg.mvXAxis, tag=f"{self.dpg_id}_x")
+            y_axis = dpg.add_plot_axis(dpg.mvYAxis, tag=f"{self.dpg_id}_y", no_gridlines=True)
+            dpg.set_axis_limits(f"{self.dpg_id}_y", -1.05, 1.05)
+            self._series_max = dpg.add_line_series([], [], parent=y_axis, tag=f"{self.dpg_id}_max")
+            self._series_min = dpg.add_line_series([], [], parent=y_axis, tag=f"{self.dpg_id}_min")
+        self._x_axis = f"{self.dpg_id}_x"
+
     def redraw(self) -> None:
         cache = self._cache()
         if not cache.built:
             return
+        self._ensure_series()
 
         self.view_start = max(0, min(self.view_start, cache.n_samples))
         self.view_end = max(self.view_start + 1, min(self.view_end, cache.n_samples))
 
         # Determine how many pixels we have to fill.
-        plot_width = dpg.get_item_width(self.dpg_id)
-        if plot_width is None:
-            plot_width = 1024
-        plot_width = max(64, plot_width)
+#        plot_width = dpg.get_item_width(self.dpg_id)
+#        if plot_width is None:
+#            plot_width = 1024
+#        plot_width = max(64, plot_width)
 
+        plot_width = max(64, dpg.get_item_width(self.dpg_id) or 1024)
         mins, maxs = cache.get_envelope(self.view_start, self.view_end, plot_width)
 
-        # Auto-scale
-        peak = max(float(np.max(np.abs(maxs))), float(np.max(np.abs(mins))), 1e-6)
-        # smooth: keep overall peak if we're zoomed out
-        self._peak = max(self._peak * 0.98, peak)  # slow decay
+#        # Auto-scale
+#        peak = max(float(np.max(np.abs(maxs))), float(np.max(np.abs(mins))), 1e-6)
+#        # smooth: keep overall peak if we're zoomed out
+#        self._peak = max(self._peak * 0.98, peak)  # slow decay
 
-        xs = np.lininspace(self.view_start, self.view_end, plot_width)
-        # y shape: for each x we have two ys — min and max — giving the fill.
-        top = maxs / self._peak
-        bot = mins / self._peak
+        xs = np.linspace(self.view_start, self.view_end, plot_width)
+        dpg.set_value(self._series_max, [xs.tolist(), (maxs / self._peak).tolist()])
+        dpg.set_value(self._series_min, [xs.tolist(), (mins / self._peak).tolist()])
+        dpg.set_axis_limits(self._x_axis, self.view_start, self.view_end)
 
-        # Clear previous
-        dpg.delete_item(self.dpg_id, children_only=True)
-        with dpg.plot(no_title=True, no_menus=True, height=-1, width=-1, parent=self.dpg_id, tag=f"{self.dpg_id}_plot"):
-            dpg.add_plot_axis(dpg.mvXAxis, tag=f"{self.dpg_id}_x")
-            y_axis = dpg.add_plot_axis(dpg.mvYAxis, tag=f"{self.dpg_id}_y", no_gridlines=True)
-            dpg.set_axis_limits(self.dpg_id + "_y", -1.05, 1.05)
-
-            # One polyline for "max"
-            dpg.add_line_series(
-                xs.tolist(), top.tolist(),
-                parent=y_axis,
-                label="",
-                tag=f"{self.dpg_id}_series_max",
-            )
-            dpg.add_line_series(
-                xs.tolist(), bot.tolist(),
-                parent=y_axis,
-                label="",
-                tag=f"{self.dpg_id}_series_min",
-            )
-
-        # X axis labels in samples (positional, so still meaningful when huge)
-        dpg.set_axis_limits(self.dpg_id + "_x", self.view_start, self.view_end)
+#        # y shape: for each x we have two ys — min and max — giving the fill.
+#        top = maxs / self._peak
+#        bot = mins / self._peak
+#
+#        # Clear previous
+#        dpg.delete_item(self.dpg_id, children_only=True)
+#        with dpg.plot(no_title=True, no_menus=True, height=-1, width=-1, parent=self.dpg_id, tag=f"{self.dpg_id}_plot"):
+#            dpg.add_plot_axis(dpg.mvXAxis, tag=f"{self.dpg_id}_x")
+#            y_axis = dpg.add_plot_axis(dpg.mvYAxis, tag=f"{self.dpg_id}_y", no_gridlines=True)
+#            dpg.set_axis_limits(self.dpg_id + "_y", -1.05, 1.05)
+#
+#            # One polyline for "max"
+#            dpg.add_line_series(xs.tolist(), top.tolist(), parent=y_axis, label="", tag=f"{self.dpg_id}_series_max")
+#            dpg.add_line_series(xs.tolist(), bot.tolist(), parent=y_axis, label="", tag=f"{self.dpg_id}_series_min")
+#
+#        # X axis labels in samples (positional, so still meaningful when huge)
+#        dpg.set_axis_limits(self.dpg_id + "_x", self.view_start, self.view_end)
 
 
 def create_waveform_panel(parent: int, state: GUIState) -> int:

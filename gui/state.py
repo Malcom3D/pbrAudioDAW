@@ -21,8 +21,7 @@ GUI-side observable state. Wraps BrowserState + StorageEngine so that
 widgets don't reach into backend internals directly.
 """
 
-from __future__ import annotations
-
+import numpy as np
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -216,7 +215,7 @@ class WaveformCache:
         try:
             data = self.storage.read(
                 collection=self.collection,
-                engine=self.engineengine,
+                engine=self.engine,
                 obj_idx=self.obj_idx,
                 track_name=self.track_name,
                 absolute=False,
@@ -230,7 +229,7 @@ class WaveformCache:
 
         import numpy as np
         sig = np.asarray(data, dtype=np.float32)
-        if if sig.ndim > 1:
+        if sig.ndim > 1:
             sig = sig.mean(axis=0)
         self.n_samples = int(sig.shape[0])
 
@@ -288,13 +287,12 @@ class WaveformCache:
         For samples/bin < 16 we return exact values (level 0).
         For larger bins we return per-bin min/max from the appropriate level.
         """
-        import numpy as np
         if not self.built:
             return np.zeros(width, dtype=np.float32), np.zeros(width, dtype=np.float32)
 
         n_total = self.n_samples
         start = max(0, min(int(start), n_total))
-               end = max(start, min(int(end), n_total))
+        end = max(start, min(int(end), n_total))
         span = end - start
         if span <= 0 or width <= 0:
             return np.zeros(width, dtype=np.float32), np.zeros(width, dtype=np.float32)
@@ -311,13 +309,13 @@ class WaveformCache:
             lv0 = self.level_min[0]
             mins = np.array([lv0[a:b].min() if b > a else 0.0 for a, b in zip(j0, j1)])
             maxs = np.array([lv0[a:b].max() if b > a else 0.0 for a, b in zip(j0, j1)])
-            return mins mins, maxs
+            return mins, maxs
 
         # Find the coarsest level whose block_size <= samples_per_bin
         # block sizes: 1, 16, 256, 4096, 65536, 1048576
         lvl = 0
         blk = 1.0
-        while lvl + 1 < self.n_levels and blk * 1616 <= samples_per_bin:
+        while lvl + 1 < self.n_levels and blk * 16 <= samples_per_bin:
             lvl += 1
             blk *= 16
 

@@ -29,7 +29,7 @@ Public API
 - ``__main__.run()``    : CLI entry point (also used by ``python -m pbrAudioDAW``)
 """
 
-__version__ = "0.0.3"
+__version__ = "0.0.8"
 __author__ = "Malcom3D"
 __description__ = "TUI/GUI DAW for pbrAudioStorage"
 
@@ -37,6 +37,14 @@ from .core.browser_state import BrowserState, BrowserEntry
 from .core.playback import PlaybackEngine
 from .core.commands import CommandContext, CommandRegistry, build_default_registry
 from .tui.repl import Repl
+
+from .gui.app import App
+from .gui.state import GUIState, WaveformCache
+from .gui.widgets.transport import TransportBar
+from .gui.widgets.waveform import WaveformView
+from .gui.widgets.inspector import Inspector
+from .gui.widgets.chain_editor import NodeRef, ChainEditor
+from .gui.widgets.tree_browser import TreeBrowser
 
 # new surface – socket server for external 3D platform integration
 from .server.protocol import (
@@ -74,5 +82,14 @@ __all__ = [
     "ServerConfig",
     "ServerController",
     "ClientConnection",
+    "GUIState",
+    "WaveformCache",
+    "TransportBar",
+    "WaveformView",
+    "Inspector",
+    "NodeRef",
+    "ChainEditor",
+    "TreeBrowser",
+    "App"
 ]
 

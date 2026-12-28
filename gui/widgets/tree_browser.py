@@ -32,8 +32,6 @@ engine can contain millions of objects. We page them:
 Waveform selection is triggered when a signal (leaf) is clicked.
 """
 
-from __future__ import annotations
-
 from typing import Dict, List, Optional, Tuple
 
 import dearpygui.dearpygui as dpg
@@ -84,13 +82,7 @@ class TreeBrowser:
             self.state.expanded_paths[acc] = True
 
     # ------------------------------------------------------------------
-    def _add_node_for_path(
-        self,
-        path: Tuple[str, ...],
-        depth: int,
-        parent: int,
-        force_expand: bool = False,
-    ) -> None:
+    def _add_node_for_path(self, path: Tuple[str, ...], depth: int, parent: int, force_expand: bool = False) -> None:
         """
         Recursively add tree nodes, lazily loading children when expanded.
         Only called for paths already expanded, or from _build_root.
@@ -175,7 +167,7 @@ class TreeBrowser:
             # Full enumeration (bounded by collection size)
             self._add_node_for_path(path, depth=len(path), parent=node)
         elif kind == "object":
-                       self._add_object_children_paged(path, node)
+            self._add_object_children_paged(path, node)
         elif kind == "track":
             self._add_node_for_path(path, depth=len(path), parent=node)
 
@@ -197,66 +189,38 @@ class TreeBrowser:
         """
         Object containers are potentially unbounded. We list in pages, and
         provide a "[load next N …]" pseudo-node.
+
+        Uses ``BrowserState.get_children_page`` so we never materialize the
+        full child list when the backend supports paginated queries.
         """
         start = self._page_offset.get(path, 0)
-        entries = self._page_children(path, start, self.PAGE_SIZE)
+        entries, has_more = self.state.browser.get_children_page(list(path), offset=start, limit=self.PAGE_SIZE)
         for child in entries:
             child_path = tuple(child.path)
             label = child.name + "/"
-            node_id = dpg.add_tree_node(
-                label=labellabel,
-                parent=parent,
-                tag=f"tree_{abs(hash(child_path))}",
-                leaf=not self._has_children(child.kind),
-                default_open=self.state.expanded_paths.get(child_path, False),
-            )
+            node_id = dpg.add_tree_node(label=label, parent=parent, tag=f"tree_{abs(hash(child_path))}", leaf=not self._has_children(child.kind), default_open=self.state.expanded_paths.get(child_path, False))
             self._node_map[child_path] = node_id
-            dpg.set_item_user_data(
-                node_id,
-                {"path": child_path, "kind": child.kind, "meta": child.meta},
-            )
-            dpg.add_item_clicked_handler(
-                user_data={"path": child_path, "kind": child.kind, "meta": child.meta},
-                parent=node_id,
-                callback=self._on_click,
-            )
-            dpg.add_item_toggled_open_handler(
-                user_data={"path": child_path, "kind": child.kind},
-                parent=node_id,
-                callback=self._on_open,
-            )
+            dpg.set_item_user_data(node_id, {"path": child_path, "kind": child.kind})
+            dpg.add_item_clicked_handler(user_data={"path": child_path, "kind": child.kind}, parent=node_id, callback=self._on_click)
+            dpg.add_item_toggled_open_handler(user_data={"path": child_path, "kind": child.kind}, parent=node_id, callback=self._on_open)
+
+        self._page_offset[path] = start + len(entries)
 
         # If there might be more, add a "load next page" node.
-        # We don't know the total, so add a pseudo-loader every page.
-        self._page_offset[path] = start + len(entries)
-        if entries:
-            more_label = f"⤓ [load next {self.PAGE_SIZE}…]"
-            btn = dpg.add_tree_node(label=more_label, parent=parent, leaf=True)
-            dpg.add_item_clicked_handler(
-                user_data={"path": path, "parent_node": parent},
-                parent=btn,
-                callback=self._on_load_more,
-            )
-            self._node_map[child_path + ("__LOAD_MORE__",)] = btn
-
-    def _page_children(self, path: Tuple[str, ...], start: int, count: int):
-        """
-        Return a page of children of `path`, skipping `start` entries.
-        BrowserState._children() materializes everything; we only use it if
-        the collection is small (<= 10_000). For larger, we should query the
-        backend directly with pagination. For simplicity now, we slice.
-        """
-        all_children = self.state.browser._children(list(path))
-        return all_children[start:start + count]
+        if has_more and entries:
+            loader_tag = f"loader_{abs(hash(path))}_{start}"
+            btn = dpg.add_tree_node(label=f"⤓ [load next {self.PAGE_SIZE}…]", parent=parent, leaf=True)
+            self._node_map[path + ("__LOAD_MORE__",)] = btn
+            dpg.add_item_clicked_handler(user_data={"path": path, "parent_node": parent, "loader_tag": loader_tag}, parent=btn, callback=self._on_load_more)
 
     def _on_load_more(self, sender, app_data, user_data) -> None:
         path = tuple(user_data["path"])
         parent_node = user_data["parent_node"]
         # Remove the pseudo-loader if present
-        loader = self._node_map.pop(path + ("__LOAD_MORE__",), None None)
+        loader = self._node_map.pop(path + ("__LOAD_MORE__",), None)
         if loader is not None:
             dpg.delete_item(loader)
-
         self._add_object_children_paged(path, parent_node)
+
         # Re-open the parent so the newly added nodes are visible
         dpg.set_value(parent_node, True)

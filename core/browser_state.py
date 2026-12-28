@@ -151,6 +151,96 @@ class BrowserState:
         return out
 
     # ------------------------------------------------------------------
+    def get_children_page(self, path: Sequence[str], offset: int = 0, limit: int = 500) -> Tuple[List[BrowserEntry], bool]:
+        """
+        Return a page of children of ``path`` without materializing the
+        entire child list when the backend supports pagination.
+
+        Parameters
+        ----------
+        path : sequence of str
+            The directory whose children to list.
+        offset : int
+            First child index to include.
+        limit : int
+            Maximum number of children to return.
+
+        Returns
+        -------
+        (entries, has_more)
+            ``entries`` is the page (length <= ``limit``);
+            ``has_more`` is True if there are additional children beyond
+            this page.
+
+        Notes
+        -----
+        Falls back to ``_children()`` + slicing when:
+          * the path is not a container (track / signal), or
+          * the backend has no ``list_paged`` method, or
+          * the backend raises (e.g. legacy blosc2 layout).
+        """
+        kind = self._resolve_kind(path)
+        prefix = "/" + "/".join(str(s) for s in path) if path else "/"
+
+        # Pagination only makes sense for object lists (and, harmlessly,
+        # collections/engines). Tracks/signals are always small.
+        if kind in ("root", "collection", "engine", "object"):
+            list_paged = getattr(self._backend, "list_paged", None)
+            if callable(list_paged):
+                try:
+                    raw, has_more = list_paged(prefix, offset, limit)
+                    return self._entries_from_paged(path, kind, prefix, raw, has_more)
+                except TypeError:
+                    # Backend has list_paged but with a different signature;
+                    # fall through to the slicing fallback.
+                    pass
+                except Exception as e:
+                    self._last_error = str(e)
+                    # Fall through to the slicing fallback.
+
+        # Fallback: materialize then slice.
+        all_children = self._children(path)
+        page = all_children[offset:offset + limit]
+        has_more = (offset + limit) < len(all_children)
+        return page, has_more
+
+    # ------------------------------------------------------------------
+    def _entries_from_paged(self, path: Sequence[str], kind: str,
+                            prefix: str, raw: List[str],
+                            has_more: bool) -> Tuple[List[BrowserEntry], bool]:
+        """
+        Convert a page of raw blosc2 paths (as returned by ``StorageEngine.list_paged``) into ``BrowserEntry`` objects.
+        Mirrors the immediate-child logic in ``_children``.
+        """
+        out: List[BrowserEntry] = []
+        seen = set()
+
+        for child in raw:
+            if prefix != "/":
+                tail = child[len(prefix):].strip("/")
+            else:
+                tail = child.strip("/")
+            head = tail.split("/", 1)[0]
+            if not head or head in seen:
+                continue
+            seen.add(head)
+            child_path = list(path) + [head]
+            child_kind = self._resolve_kind(child_path)
+            entry_meta: Optional[AudioDataType] = None
+            entry_extra = ""
+            try:
+                full = "/" + "/".join(str(s) for s in child_path)
+                entry_meta = self._backend.get_meta(full)
+                if entry_meta is not None:
+                    entry_extra = f"{entry_meta.data_type} ({entry_meta.default_behavior})"
+            except Exception:
+                pass
+            out.append(BrowserEntry(name=head, path=child_path, kind=child_kind, meta=entry_meta, extra=entry_extra))
+
+        out.sort(key=lambda e: (e.kind, e.name))
+        return out, has_more
+
+    # ------------------------------------------------------------------
     def ls(self, target: Optional[str] = None) -> List[BrowserEntry]:
         """`ls [path]` — list the target directory."""
         path = self._cwd if target is None else self._resolve_arg(target)
