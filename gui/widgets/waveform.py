@@ -17,27 +17,34 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-Virtualized waveform display.
+Virtualized, multi-resolution waveform display.
 
-Renders a large audio track by drawing a per-pixel min/max envelope.
-Zoom/pan only re-blits from the WaveformCache; no re-read of the file.
+Works for tracks with quintillions of samples:
+  * Sparse pyramid: only chunks overlapping the viewport are built.
+  * Each chunk is one StorageEngine.read(..., absolute=True,
+    chunk_stride=..., chunk_stripe=True) call.
+  * Level 0 (exact samples) is read on demand for deep zoom.
+
+The widget asks the cache for `width` (min, max) pairs over
+[view_start, view_end); the cache answers from the cheapest level.
 """
-
-from dataclasses import dataclass
-from typing import Optional
+import math
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
 
 import dearpygui.dearpygui as dpg
 import numpy as np
 
-from ..state import GUIState, WaveformCache
+from ..state import GUIState
+from .waveform_cache import WaveformCache
 
-
+# ----------------------------------------------------------------------
+# DPG widget
+# ----------------------------------------------------------------------
 @dataclass
 class WaveformView:
-    """
-    Owns DPG ids for a waveform widget and its interaction state.
-    """
-    dpg_id: str            # plot id
+    dpg_id: str
     state: GUIState
     cache_key: tuple
     view_start: int = 0
@@ -46,23 +53,21 @@ class WaveformView:
     _series_max: Optional[str] = None
     _series_min: Optional[str] = None
     _x_axis: Optional[str] = None
+    _redraw_scheduled: bool = False
 
-    # ------------------------------------------------------------------
     def _cache(self) -> WaveformCache:
         return self.state.get_or_create_cache(self.cache_key)
 
-    # ------------------------------------------------------------------
     def set_range(self, start: int, end: int) -> None:
-        """Set visible sample range and request a redraw."""
         self.view_start = max(0, int(start))
         self.view_end = max(self.view_start + 1, int(end))
         self.redraw()
 
-    # ------------------------------------------------------------------
-    def _ensure_series(self):
+    def _ensure_series(self) -> None:
         if self._series_max is not None:
             return
-        with dpg.plot(no_title=True, no_menus=True, height=-1, width=-1, parent=self.dpg_id, tag=f"{self.dpg_id}_plot"):
+        with dpg.plot(no_title=True, no_menus=True, height=-1, width=-1,
+                      parent=self.dpg_id, tag=f"{self.dpg_id}_plot"):
             dpg.add_plot_axis(dpg.mvXAxis, tag=f"{self.dpg_id}_x")
             y_axis = dpg.add_plot_axis(dpg.mvYAxis, tag=f"{self.dpg_id}_y", no_gridlines=True)
             dpg.set_axis_limits(f"{self.dpg_id}_y", -1.05, 1.05)
@@ -76,60 +81,35 @@ class WaveformView:
             return
         self._ensure_series()
 
-        self.view_start = max(0, min(self.view_start, cache.n_samples))
-        self.view_end = max(self.view_start + 1, min(self.view_end, cache.n_samples))
-
-        # Determine how many pixels we have to fill.
-#        plot_width = dpg.get_item_width(self.dpg_id)
-#        if plot_width is None:
-#            plot_width = 1024
-#        plot_width = max(64, plot_width)
+        n = cache.n_samples
+        if n <= 0:
+            return
+        self.view_start = max(0, min(self.view_start, n))
+        self.view_end = max(self.view_start + 1, min(self.view_end, n))
 
         plot_width = max(64, dpg.get_item_width(self.dpg_id) or 1024)
         mins, maxs = cache.get_envelope(self.view_start, self.view_end, plot_width)
 
-#        # Auto-scale
-#        peak = max(float(np.max(np.abs(maxs))), float(np.max(np.abs(mins))), 1e-6)
-#        # smooth: keep overall peak if we're zoomed out
-#        self._peak = max(self._peak * 0.98, peak)  # slow decay
+        # Auto-scale using the cache's running peak.
+        peak = max(1e-6, cache.peek_abs)
+        self._peak = peak
 
         xs = np.linspace(self.view_start, self.view_end, plot_width)
-        dpg.set_value(self._series_max, [xs.tolist(), (maxs / self._peak).tolist()])
-        dpg.set_value(self._series_min, [xs.tolist(), (mins / self._peak).tolist()])
+        dpg.set_value(self._series_max, [xs.tolist(), (maxs / peak).tolist()])
+        dpg.set_value(self._series_min, [xs.tolist(), (mins / peak).tolist()])
         dpg.set_axis_limits(self._x_axis, self.view_start, self.view_end)
 
-#        # y shape: for each x we have two ys — min and max — giving the fill.
-#        top = maxs / self._peak
-#        bot = mins / self._peak
-#
-#        # Clear previous
-#        dpg.delete_item(self.dpg_id, children_only=True)
-#        with dpg.plot(no_title=True, no_menus=True, height=-1, width=-1, parent=self.dpg_id, tag=f"{self.dpg_id}_plot"):
-#            dpg.add_plot_axis(dpg.mvXAxis, tag=f"{self.dpg_id}_x")
-#            y_axis = dpg.add_plot_axis(dpg.mvYAxis, tag=f"{self.dpg_id}_y", no_gridlines=True)
-#            dpg.set_axis_limits(self.dpg_id + "_y", -1.05, 1.05)
-#
-#            # One polyline for "max"
-#            dpg.add_line_series(xs.tolist(), top.tolist(), parent=y_axis, label="", tag=f"{self.dpg_id}_series_max")
-#            dpg.add_line_series(xs.tolist(), bot.tolist(), parent=y_axis, label="", tag=f"{self.dpg_id}_series_min")
-#
-#        # X axis labels in samples (positional, so still meaningful when huge)
-#        dpg.set_axis_limits(self.dpg_id + "_x", self.view_start, self.view_end)
+# ----------------------------------------------------------------------
+# Panel factory
+# ----------------------------------------------------------------------
+_current_view: Optional[WaveformView] = None
 
 
 def create_waveform_panel(parent: int, state: GUIState) -> int:
-    """
-    Create an empty waveform panel inside `parent`. Returns the plot group id.
-    Call `render_waveform_for_track(panel_id, state, key)` when a track is selected.
-    """
     with dpg.group(parent=parent, tag="waveform_panel"):
         dpg.add_text("select a track to preview", tag="waveform_hint")
         dpg.add_child_window(tag="waveform_host", autosize_x=True, height=-1)
     return "waveform_panel"
-
-
-_current_view: Optional[WaveformView] = None
-
 
 def render_waveform_for_track(state, collection, engine, obj_idx, track_name):
     global _current_view
@@ -146,17 +126,12 @@ def render_waveform_for_track(state, collection, engine, obj_idx, track_name):
     view = WaveformView(dpg_id=plot_id, state=state, cache_key=key)
     _current_view = view
 
+    # Redraw whenever a chunk finishes building.
+    cache.add_chunk_ready_callback(view.redraw)
+
     def _done():
         view.view_start = 0
         view.view_end = cache.n_samples
         view.redraw()
 
     cache.build(on_done=_done, executor=getattr(state, "_wave_executor", None))
-
-def _noop():
-    pass
-
-
-# Small dpg convenience: need this to add_line_series where the plot is dpg.add_plot return value
-# (dpg.add_plot returns the plot id directly).
-

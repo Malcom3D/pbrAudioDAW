@@ -16,7 +16,9 @@
 # along with pbrAudio.  If not, see <https://www.gnu.org/licenses/>.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from concurrent.futures import ThreadPoolExecutor
 import dearpygui.dearpygui as dpg
+
 from .state import GUIState
 from .widgets.tree_browser import TreeBrowser
 from .widgets.waveform import render_waveform_for_track
@@ -27,6 +29,7 @@ from .widgets.inspector import Inspector
 class App:
     def __init__(self, storage):
         self.state = GUIState(storage)
+        self.state._wave_executor = ThreadPoolExecutor(max_workers=4)
         self.tree = None
         self.chain_editor = None
 
