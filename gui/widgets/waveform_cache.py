@@ -24,7 +24,6 @@ from typing import Any, Dict, List, Optional, Tuple
 import dearpygui.dearpygui as dpg
 import numpy as np
 
-from ..state import GUIState
 from .waveform_pyramid import PyramidLevel
 
 class WaveformCache:
