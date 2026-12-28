@@ -39,9 +39,11 @@ from .core.commands import CommandContext, CommandRegistry, build_default_regist
 from .tui.repl import Repl
 
 from .gui.app import App
-from .gui.state import GUIState, WaveformCache
+from .gui.state import GUIState
 from .gui.widgets.transport import TransportBar
 from .gui.widgets.waveform import WaveformView
+from .gui.widgets.waveform_cache import WaveformCache
+from .gui.widgets.waveform_pyramid import PyramidLevel
 from .gui.widgets.inspector import Inspector
 from .gui.widgets.chain_editor import NodeRef, ChainEditor
 from .gui.widgets.tree_browser import TreeBrowser
@@ -83,9 +85,10 @@ __all__ = [
     "ServerController",
     "ClientConnection",
     "GUIState",
-    "WaveformCache",
     "TransportBar",
     "WaveformView",
+    "WaveformCache",
+    "PyramidLevel",
     "Inspector",
     "NodeRef",
     "ChainEditor",
