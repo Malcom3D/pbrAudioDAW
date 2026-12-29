@@ -107,20 +107,18 @@ class TreeBrowser:
             )
             self._node_map[child_path] = node_id
 
-            dpg.set_item_user_data(
-                node_id,
-                {"path": child_path, "kind": child.kind, "meta": child.meta},
-            )
-            dpg.add_item_clicked_handler(
-                user_data={"path": child_path, "kind": child.kind, "meta": child.meta},
-                parent=node_id,
-                callback=self._on_click,
-            )
-            dpg.add_item_toggled_open_handler(
-                user_data={"path": child_path, "kind": child.kind},
-                parent=node_id,
-                callback=self._on_open,
-            )
+            dpg.set_item_user_data(node_id, {"path": child_path, "kind": child.kind, "meta": child.meta})
+
+            with dpg.item_handler_registry() as reg:
+                dpg.add_item_clicked_handler(
+                    user_data={"path": child_path, "kind": child.kind, "meta": child.meta},
+                    callback=self._on_click,
+                )
+                dpg.add_item_toggled_open_handler(
+                    user_data={"path": child_path, "kind": child.kind},
+                    callback=self._on_open,
+                )
+        dpg.bind_item_handler_registry(node_id, reg)
 
     # ------------------------------------------------------------------
     @staticmethod
@@ -201,8 +199,11 @@ class TreeBrowser:
             node_id = dpg.add_tree_node(label=label, parent=parent, tag=f"tree_{abs(hash(child_path))}", leaf=not self._has_children(child.kind), default_open=self.state.expanded_paths.get(child_path, False))
             self._node_map[child_path] = node_id
             dpg.set_item_user_data(node_id, {"path": child_path, "kind": child.kind})
-            dpg.add_item_clicked_handler(user_data={"path": child_path, "kind": child.kind}, parent=node_id, callback=self._on_click)
-            dpg.add_item_toggled_open_handler(user_data={"path": child_path, "kind": child.kind}, parent=node_id, callback=self._on_open)
+
+            with dpg.item_handler_registry() as reg:
+                dpg.add_item_clicked_handler(user_data={"path": child_path, "kind": child.kind}, callback=self._on_click)
+                dpg.add_item_toggled_open_handler(user_data={"path": child_path, "kind": child.kind}, callback=self._on_open)
+            dpg.bind_item_handler_registry(node_id, reg)
 
         self._page_offset[path] = start + len(entries)
 
@@ -211,7 +212,9 @@ class TreeBrowser:
             loader_tag = f"loader_{abs(hash(path))}_{start}"
             btn = dpg.add_tree_node(label=f"⤓ [load next {self.PAGE_SIZE}…]", parent=parent, leaf=True)
             self._node_map[path + ("__LOAD_MORE__",)] = btn
-            dpg.add_item_clicked_handler(user_data={"path": path, "parent_node": parent, "loader_tag": loader_tag}, parent=btn, callback=self._on_load_more)
+            with dpg.item_handler_registry() as reg:
+                dpg.add_item_clicked_handler(user_data={"path": path, "parent_node": parent, "loader_tag": loader_tag}, callback=self._on_load_more)
+            dpg.bind_item_handler_registry(node_id, reg)
 
     def _on_load_more(self, sender, app_data, user_data) -> None:
         path = tuple(user_data["path"])
